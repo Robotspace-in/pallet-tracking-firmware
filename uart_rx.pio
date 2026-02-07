@@ -1,0 +1,28 @@
+.program uart_rx
+
+; Slightly optimized for 8N1
+.wrap_target
+    wait 0 pin 0        ; Wait for start bit
+    set x, 7 [10]       ; Preload bit counter, delay until eye of first data bit
+loop:
+    in pins, 1          ; Shift data bit in
+    jmp x--, loop [6]   ; Loop 8 times, each loop is 8 cycles
+    wait 1 pin 0        ; Wait for stop bit (prevents reading 0 data bit as start bit)
+.wrap
+
+% c-sdk {
+#include "hardware/clocks.h"
+#include "hardware/gpio.h"
+
+static inline void uart_rx_program_init(PIO pio, uint sm, uint offset, uint pin, uint baud) {
+    pio_sm_config c = uart_rx_program_get_default_config(offset);
+    sm_config_set_in_pins(&c, pin);
+    pio_gpio_init(pio, pin);
+    gpio_set_pulls(pin, true, false);
+    sm_config_set_in_shift(&c, true, true, 8);
+    float div = (float)clock_get_hz(clk_sys) / (8 * baud);
+    sm_config_set_clkdiv(&c, div);
+    pio_sm_init(pio, sm, offset, &c);
+    pio_sm_set_enabled(pio, sm, true);
+}
+%}
